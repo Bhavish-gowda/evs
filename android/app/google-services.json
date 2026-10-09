@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "243515362364",
+    "project_id": "terron-platform-2026",
+    "storage_bucket": "terron-platform-2026.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:243515362364:android:77b67d8cf4795179a44739",
+        "android_client_info": {
+          "package_name": "com.terron.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDzH-AnMn7_zmZFthZt-QfMneZGQjGW8UU"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
