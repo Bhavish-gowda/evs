@@ -12,12 +12,13 @@ class FarmRegistrationScreen extends StatefulWidget {
   State<FarmRegistrationScreen> createState() => _FarmRegistrationScreenState();
 }
 
-class _FarmRegistrationScreenState extends State<FarmRegistrationScreen>
-    with SingleTickerProviderStateMixin {
+class _FarmRegistrationScreenState extends State<FarmRegistrationScreen> with SingleTickerProviderStateMixin {
   late TabController _tabController;
   int _currentStep = 0;
   final int _totalSteps = 3;
   bool _isSubmitting = false;
+  final _searchCtrl = TextEditingController();
+  String _statusFilter = 'All';
 
   // Step 1 - Basic Info
   final _farmNameCtrl = TextEditingController();
@@ -53,10 +54,26 @@ class _FarmRegistrationScreenState extends State<FarmRegistrationScreen>
     _subCountyCtrl.dispose();
     _villageCtrl.dispose();
     _landRefCtrl.dispose();
+    _searchCtrl.dispose();
     super.dispose();
   }
 
   void _next() {
+    final requiredFields = switch (_currentStep) {
+      0 => [(_farmNameCtrl, 'Farm name'), (_ownerNameCtrl, 'Owner name'), (_phoneCtrl, 'Phone number')],
+      1 => [(_countyCtrl, 'County'), (_subCountyCtrl, 'Sub-county'), (_villageCtrl, 'Village or ward'), (_landRefCtrl, 'Land reference')],
+      _ => <(TextEditingController, String)>[],
+    };
+    for (final (controller, label) in requiredFields) {
+      if (controller.text.trim().isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$label is required')));
+        return;
+      }
+    }
+    if (_currentStep == 0 && _phoneCtrl.text.replaceAll(RegExp(r'\D'), '').length < 7) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Enter a valid phone number')));
+      return;
+    }
     if (_currentStep < _totalSteps - 1) {
       setState(() => _currentStep++);
     } else {
@@ -65,11 +82,8 @@ class _FarmRegistrationScreenState extends State<FarmRegistrationScreen>
   }
 
   void _submit() async {
-    if (_farmNameCtrl.text.trim().isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please enter a Farm Name')),
-      );
-      setState(() => _currentStep = 0);
+    if (!_hasTitleDeed && !_hasLeaseAgreement && !_hasLandCert) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Select at least one tenure document')));
       return;
     }
 
@@ -81,28 +95,22 @@ class _FarmRegistrationScreenState extends State<FarmRegistrationScreen>
     if (_hasTitleDeed) docs.add('Title Deed');
     if (_hasLeaseAgreement) docs.add('Lease Agreement');
     if (_hasLandCert) docs.add('Land Certificate');
-    if (docs.isEmpty) docs.add('Affidavit');
 
     final newFarm = Farm(
       id: 'FRM-$rand',
       name: _farmNameCtrl.text.trim(),
-      ownerName: _ownerNameCtrl.text.trim().isNotEmpty ? _ownerNameCtrl.text.trim() : 'Registered Owner',
-      phone: _phoneCtrl.text.trim().isNotEmpty ? _phoneCtrl.text.trim() : '+254 700 000 000',
+      ownerName: _ownerNameCtrl.text.trim(),
+      phone: _phoneCtrl.text.trim(),
       cropType: _selectedCropType,
-      county: _countyCtrl.text.trim().isNotEmpty ? _countyCtrl.text.trim() : 'Nyeri',
-      subCounty: _subCountyCtrl.text.trim().isNotEmpty ? _subCountyCtrl.text.trim() : 'Tetu',
-      village: _villageCtrl.text.trim().isNotEmpty ? _villageCtrl.text.trim() : 'Central Ward',
-      landRef: _landRefCtrl.text.trim().isNotEmpty ? _landRefCtrl.text.trim() : 'L.R. $rand/1',
+      county: _countyCtrl.text.trim(),
+      subCounty: _subCountyCtrl.text.trim(),
+      village: _villageCtrl.text.trim(),
+      landRef: _landRefCtrl.text.trim(),
       areaHa: 15.0,
       isVerified: false,
       status: 'pending',
       progress: 0.35,
-      polygon: [
-        const LatLng(-0.4197, 36.9477),
-        const LatLng(-0.4180, 36.9500),
-        const LatLng(-0.4220, 36.9520),
-        const LatLng(-0.4230, 36.9460),
-      ],
+      polygon: [const LatLng(-0.4197, 36.9477), const LatLng(-0.4180, 36.9500), const LatLng(-0.4220, 36.9520), const LatLng(-0.4230, 36.9460)],
       registeredDate: DateTime.now(),
       documents: docs,
     );
@@ -121,6 +129,7 @@ class _FarmRegistrationScreenState extends State<FarmRegistrationScreen>
       _subCountyCtrl.clear();
       _villageCtrl.clear();
       _landRefCtrl.clear();
+      _tabController.animateTo(0);
       _showSuccessDialog(newFarm);
     }
   }
@@ -139,10 +148,7 @@ class _FarmRegistrationScreenState extends State<FarmRegistrationScreen>
               Container(
                 width: 64,
                 height: 64,
-                decoration: BoxDecoration(
-                  color: TerronColors.success.withValues(alpha: 0.15),
-                  shape: BoxShape.circle,
-                ),
+                decoration: BoxDecoration(color: TerronColors.success.withValues(alpha: 0.15), shape: BoxShape.circle),
                 child: const Icon(Icons.check_circle_rounded, color: TerronColors.success, size: 36),
               ),
               const SizedBox(height: 16),
@@ -193,10 +199,7 @@ class _FarmRegistrationScreenState extends State<FarmRegistrationScreen>
           backgroundColor: TerronColors.darkBg,
           appBar: AppBar(
             title: const Text('Farms Registry'),
-            leading: IconButton(
-              icon: const Icon(Icons.arrow_back_ios_new_rounded),
-              onPressed: () => context.go('/dashboard'),
-            ),
+            leading: IconButton(icon: const Icon(Icons.arrow_back_ios_new_rounded), onPressed: () => context.go('/dashboard')),
             bottom: TabBar(
               controller: _tabController,
               indicatorColor: TerronColors.mint,
@@ -208,19 +211,23 @@ class _FarmRegistrationScreenState extends State<FarmRegistrationScreen>
               ],
             ),
           ),
-          body: TabBarView(
-            controller: _tabController,
-            children: [
-              _buildDirectoryTab(farms),
-              _buildRegisterWizardTab(),
-            ],
-          ),
+          body: TabBarView(controller: _tabController, children: [_buildDirectoryTab(farms), _buildRegisterWizardTab()]),
         );
       },
     );
   }
 
   Widget _buildDirectoryTab(List<Farm> farms) {
+    final query = _searchCtrl.text.trim().toLowerCase();
+    final visibleFarms = farms.where((farm) {
+      final matchesStatus =
+          _statusFilter == 'All' ||
+          (_statusFilter == 'Verified' && farm.status == 'verified') ||
+          (_statusFilter == 'Pending' && farm.status == 'pending') ||
+          (_statusFilter == 'Flagged' && farm.status == 'flagged');
+      final searchable = '${farm.name} ${farm.ownerName} ${farm.county} ${farm.subCounty} ${farm.village} ${farm.cropType} ${farm.landRef}'.toLowerCase();
+      return matchesStatus && (query.isEmpty || searchable.contains(query));
+    }).toList();
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
       child: Column(
@@ -241,10 +248,70 @@ class _FarmRegistrationScreenState extends State<FarmRegistrationScreen>
             ],
           ),
           const SizedBox(height: 12),
-          ...farms.map((farm) => Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: _buildDirectoryFarmCard(farm),
-          )),
+          TextField(
+            controller: _searchCtrl,
+            onChanged: (_) => setState(() {}),
+            textInputAction: TextInputAction.search,
+            decoration: InputDecoration(
+              hintText: 'Search farms, owners, counties, crops…',
+              prefixIcon: const Icon(Icons.search_rounded),
+              suffixIcon: _searchCtrl.text.isEmpty
+                  ? null
+                  : IconButton(
+                      tooltip: 'Clear search',
+                      onPressed: () {
+                        _searchCtrl.clear();
+                        setState(() {});
+                      },
+                      icon: const Icon(Icons.close_rounded),
+                    ),
+            ),
+          ),
+          const SizedBox(height: 10),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: ['All', 'Verified', 'Pending', 'Flagged'].map((status) {
+                final selected = status == _statusFilter;
+                return Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: ChoiceChip(
+                    label: Text(status),
+                    selected: selected,
+                    onSelected: (_) => setState(() => _statusFilter = status),
+                    selectedColor: TerronColors.emerald.withValues(alpha: 0.25),
+                    labelStyle: TextStyle(color: selected ? TerronColors.mint : TerronColors.textSecondary),
+                    side: BorderSide(color: selected ? TerronColors.emerald : TerronColors.darkBorder),
+                  ),
+                );
+              }).toList(),
+            ),
+          ),
+          const SizedBox(height: 8),
+          if (visibleFarms.isEmpty)
+            TerronCard(
+              child: SizedBox(
+                width: double.infinity,
+                child: Column(
+                  children: [
+                    const Icon(Icons.search_off_rounded, color: TerronColors.textMuted, size: 30),
+                    const SizedBox(height: 8),
+                    const Text(
+                      'No farms match your search',
+                      style: TextStyle(color: TerronColors.textPrimary, fontWeight: FontWeight.w600),
+                    ),
+                    TextButton(
+                      onPressed: () => setState(() {
+                        _searchCtrl.clear();
+                        _statusFilter = 'All';
+                      }),
+                      child: const Text('Clear filters'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ...visibleFarms.map((farm) => Padding(padding: const EdgeInsets.only(bottom: 12), child: _buildDirectoryFarmCard(farm))),
         ],
       ),
     );
@@ -254,8 +321,8 @@ class _FarmRegistrationScreenState extends State<FarmRegistrationScreen>
     final statusColor = farm.status == 'verified'
         ? TerronColors.success
         : farm.status == 'flagged'
-            ? TerronColors.danger
-            : TerronColors.amber;
+        ? TerronColors.danger
+        : TerronColors.amber;
 
     return TerronCard(
       onTap: () => context.push('/farm-detail/${farm.id}'),
@@ -264,15 +331,8 @@ class _FarmRegistrationScreenState extends State<FarmRegistrationScreen>
           Container(
             width: 44,
             height: 44,
-            decoration: BoxDecoration(
-              color: statusColor.withValues(alpha: 0.15),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Icon(
-              farm.isVerified ? Icons.verified_rounded : Icons.pending_rounded,
-              color: statusColor,
-              size: 22,
-            ),
+            decoration: BoxDecoration(color: statusColor.withValues(alpha: 0.15), borderRadius: BorderRadius.circular(12)),
+            child: Icon(farm.isVerified ? Icons.verified_rounded : Icons.pending_rounded, color: statusColor, size: 22),
           ),
           const SizedBox(width: 14),
           Expanded(
@@ -285,19 +345,11 @@ class _FarmRegistrationScreenState extends State<FarmRegistrationScreen>
                   overflow: TextOverflow.ellipsis,
                 ),
                 const SizedBox(height: 2),
-                Text(
-                  '${farm.county} • ${farm.areaHa.toStringAsFixed(1)} ha • ${farm.cropType}',
-                  style: const TextStyle(color: TerronColors.textSecondary, fontSize: 12),
-                ),
+                Text('${farm.county} • ${farm.areaHa.toStringAsFixed(1)} ha • ${farm.cropType}', style: const TextStyle(color: TerronColors.textSecondary, fontSize: 12)),
                 const SizedBox(height: 6),
                 ClipRRect(
                   borderRadius: BorderRadius.circular(3),
-                  child: LinearProgressIndicator(
-                    value: farm.progress,
-                    backgroundColor: TerronColors.darkBorder,
-                    valueColor: AlwaysStoppedAnimation(statusColor),
-                    minHeight: 4,
-                  ),
+                  child: LinearProgressIndicator(value: farm.progress, backgroundColor: TerronColors.darkBorder, valueColor: AlwaysStoppedAnimation(statusColor), minHeight: 4),
                 ),
               ],
             ),
@@ -314,10 +366,7 @@ class _FarmRegistrationScreenState extends State<FarmRegistrationScreen>
       children: [
         _buildStepIndicator(),
         Expanded(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-            child: _buildCurrentStep(),
-          ),
+          child: SingleChildScrollView(padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16), child: _buildCurrentStep()),
         ),
         _buildBottomNav(),
       ],
@@ -350,24 +399,17 @@ class _FarmRegistrationScreenState extends State<FarmRegistrationScreen>
                     color: isDone
                         ? TerronColors.emerald
                         : isActive
-                            ? TerronColors.emerald.withValues(alpha: 0.2)
-                            : TerronColors.darkSurface,
+                        ? TerronColors.emerald.withValues(alpha: 0.2)
+                        : TerronColors.darkSurface,
                     shape: BoxShape.circle,
-                    border: Border.all(
-                      color: isActive || isDone ? TerronColors.emerald : TerronColors.darkBorder,
-                      width: 1.5,
-                    ),
+                    border: Border.all(color: isActive || isDone ? TerronColors.emerald : TerronColors.darkBorder, width: 1.5),
                   ),
                   child: Center(
                     child: isDone
                         ? const Icon(Icons.check_rounded, color: Colors.white, size: 13)
                         : Text(
                             '${i + 1}',
-                            style: TextStyle(
-                              color: isActive ? TerronColors.mint : TerronColors.textMuted,
-                              fontSize: 10,
-                              fontWeight: FontWeight.w600,
-                            ),
+                            style: TextStyle(color: isActive ? TerronColors.mint : TerronColors.textMuted, fontSize: 10, fontWeight: FontWeight.w600),
                           ),
                   ),
                 ),
@@ -377,20 +419,12 @@ class _FarmRegistrationScreenState extends State<FarmRegistrationScreen>
                     label,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: isActive ? TerronColors.textPrimary : TerronColors.textMuted,
-                      fontSize: 11,
-                      fontWeight: isActive ? FontWeight.w600 : FontWeight.normal,
-                    ),
+                    style: TextStyle(color: isActive ? TerronColors.textPrimary : TerronColors.textMuted, fontSize: 11, fontWeight: isActive ? FontWeight.w600 : FontWeight.normal),
                   ),
                 ),
                 if (i < steps.length - 1)
                   Flexible(
-                    child: Container(
-                      margin: const EdgeInsets.symmetric(horizontal: 4),
-                      height: 1,
-                      color: i < _currentStep ? TerronColors.emerald : TerronColors.darkBorder,
-                    ),
+                    child: Container(margin: const EdgeInsets.symmetric(horizontal: 4), height: 1, color: i < _currentStep ? TerronColors.emerald : TerronColors.darkBorder),
                   ),
               ],
             ),
@@ -417,21 +451,39 @@ class _FarmRegistrationScreenState extends State<FarmRegistrationScreen>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text('Basic Farm Details', style: TextStyle(color: TerronColors.textPrimary, fontSize: 16, fontWeight: FontWeight.w700)),
+        const Text(
+          'Basic Farm Details',
+          style: TextStyle(color: TerronColors.textPrimary, fontSize: 16, fontWeight: FontWeight.w700),
+        ),
         const SizedBox(height: 4),
         const Text('Enter primary operational identifiers', style: TextStyle(color: TerronColors.textSecondary, fontSize: 12)),
         const SizedBox(height: 20),
-        TerronTextField(label: 'Farm Name', hint: 'e.g. Nyeri Highlands Plot A', controller: _farmNameCtrl,
-            prefixIcon: const Icon(Icons.agriculture_rounded, color: TerronColors.textMuted, size: 18)),
+        TerronTextField(
+          label: 'Farm Name',
+          hint: 'e.g. Nyeri Highlands Plot A',
+          controller: _farmNameCtrl,
+          prefixIcon: const Icon(Icons.agriculture_rounded, color: TerronColors.textMuted, size: 18),
+        ),
         const SizedBox(height: 14),
-        TerronTextField(label: 'Owner / Operator Full Name', hint: 'e.g. Samuel Mwangi', controller: _ownerNameCtrl,
-            prefixIcon: const Icon(Icons.person_outline, color: TerronColors.textMuted, size: 18)),
+        TerronTextField(
+          label: 'Owner / Operator Full Name',
+          hint: 'e.g. Samuel Mwangi',
+          controller: _ownerNameCtrl,
+          prefixIcon: const Icon(Icons.person_outline, color: TerronColors.textMuted, size: 18),
+        ),
         const SizedBox(height: 14),
-        TerronTextField(label: 'Phone Contact', hint: '+254 7XX XXX XXX', controller: _phoneCtrl,
-            keyboardType: TextInputType.phone,
-            prefixIcon: const Icon(Icons.phone_outlined, color: TerronColors.textMuted, size: 18)),
+        TerronTextField(
+          label: 'Phone Contact',
+          hint: '+254 7XX XXX XXX',
+          controller: _phoneCtrl,
+          keyboardType: TextInputType.phone,
+          prefixIcon: const Icon(Icons.phone_outlined, color: TerronColors.textMuted, size: 18),
+        ),
         const SizedBox(height: 18),
-        const Text('Primary Commodity', style: TextStyle(color: TerronColors.textSecondary, fontSize: 12, fontWeight: FontWeight.w500)),
+        const Text(
+          'Primary Commodity',
+          style: TextStyle(color: TerronColors.textSecondary, fontSize: 12, fontWeight: FontWeight.w500),
+        ),
         const SizedBox(height: 8),
         Wrap(
           spacing: 8,
@@ -464,21 +516,40 @@ class _FarmRegistrationScreenState extends State<FarmRegistrationScreen>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text('Administrative Location', style: TextStyle(color: TerronColors.textPrimary, fontSize: 16, fontWeight: FontWeight.w700)),
+        const Text(
+          'Administrative Location',
+          style: TextStyle(color: TerronColors.textPrimary, fontSize: 16, fontWeight: FontWeight.w700),
+        ),
         const SizedBox(height: 4),
         const Text('National cadastral and administrative boundaries', style: TextStyle(color: TerronColors.textSecondary, fontSize: 12)),
         const SizedBox(height: 20),
-        TerronTextField(label: 'County', hint: 'e.g. Nyeri', controller: _countyCtrl,
-            prefixIcon: const Icon(Icons.location_city_rounded, color: TerronColors.textMuted, size: 18)),
+        TerronTextField(
+          label: 'County',
+          hint: 'e.g. Nyeri',
+          controller: _countyCtrl,
+          prefixIcon: const Icon(Icons.location_city_rounded, color: TerronColors.textMuted, size: 18),
+        ),
         const SizedBox(height: 14),
-        TerronTextField(label: 'Sub-County / Division', hint: 'e.g. Tetu', controller: _subCountyCtrl,
-            prefixIcon: const Icon(Icons.domain_rounded, color: TerronColors.textMuted, size: 18)),
+        TerronTextField(
+          label: 'Sub-County / Division',
+          hint: 'e.g. Tetu',
+          controller: _subCountyCtrl,
+          prefixIcon: const Icon(Icons.domain_rounded, color: TerronColors.textMuted, size: 18),
+        ),
         const SizedBox(height: 14),
-        TerronTextField(label: 'Village / Ward', hint: 'e.g. Karogoto', controller: _villageCtrl,
-            prefixIcon: const Icon(Icons.home_rounded, color: TerronColors.textMuted, size: 18)),
+        TerronTextField(
+          label: 'Village / Ward',
+          hint: 'e.g. Karogoto',
+          controller: _villageCtrl,
+          prefixIcon: const Icon(Icons.home_rounded, color: TerronColors.textMuted, size: 18),
+        ),
         const SizedBox(height: 14),
-        TerronTextField(label: 'Land Reference / Parcel Number', hint: 'e.g. L.R. 8920/14', controller: _landRefCtrl,
-            prefixIcon: const Icon(Icons.numbers_rounded, color: TerronColors.textMuted, size: 18)),
+        TerronTextField(
+          label: 'Land Reference / Parcel Number',
+          hint: 'e.g. L.R. 8920/14',
+          controller: _landRefCtrl,
+          prefixIcon: const Icon(Icons.numbers_rounded, color: TerronColors.textMuted, size: 18),
+        ),
       ],
     );
   }
@@ -487,7 +558,10 @@ class _FarmRegistrationScreenState extends State<FarmRegistrationScreen>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text('Tenure & Evidence Documents', style: TextStyle(color: TerronColors.textPrimary, fontSize: 16, fontWeight: FontWeight.w700)),
+        const Text(
+          'Tenure & Evidence Documents',
+          style: TextStyle(color: TerronColors.textPrimary, fontSize: 16, fontWeight: FontWeight.w700),
+        ),
         const SizedBox(height: 4),
         const Text('Attach proof of legitimate land tenure', style: TextStyle(color: TerronColors.textSecondary, fontSize: 12)),
         const SizedBox(height: 20),
@@ -507,10 +581,7 @@ class _FarmRegistrationScreenState extends State<FarmRegistrationScreen>
           Container(
             width: 36,
             height: 36,
-            decoration: BoxDecoration(
-              color: value ? TerronColors.emerald.withValues(alpha: 0.15) : TerronColors.darkSurface,
-              borderRadius: BorderRadius.circular(8),
-            ),
+            decoration: BoxDecoration(color: value ? TerronColors.emerald.withValues(alpha: 0.15) : TerronColors.darkSurface, borderRadius: BorderRadius.circular(8)),
             child: Icon(icon, color: value ? TerronColors.mint : TerronColors.textMuted, size: 18),
           ),
           const SizedBox(width: 12),
@@ -518,7 +589,10 @@ class _FarmRegistrationScreenState extends State<FarmRegistrationScreen>
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(title, style: const TextStyle(color: TerronColors.textPrimary, fontSize: 13, fontWeight: FontWeight.w600)),
+                Text(
+                  title,
+                  style: const TextStyle(color: TerronColors.textPrimary, fontSize: 13, fontWeight: FontWeight.w600),
+                ),
                 Text(subtitle, style: const TextStyle(color: TerronColors.textSecondary, fontSize: 11)),
               ],
             ),
@@ -545,11 +619,7 @@ class _FarmRegistrationScreenState extends State<FarmRegistrationScreen>
           if (_currentStep > 0) ...[
             Expanded(
               flex: 1,
-              child: TerronButton(
-                label: 'Back',
-                onPressed: () => setState(() => _currentStep--),
-                isOutlined: true,
-              ),
+              child: TerronButton(label: 'Back', onPressed: () => setState(() => _currentStep--), isOutlined: true),
             ),
             const SizedBox(width: 12),
           ],

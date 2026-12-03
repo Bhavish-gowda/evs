@@ -141,6 +141,18 @@ lib/
    flutter pub get
    ```
 
+### Google Maps & Live GPS Setup
+
+The GPS Mapping screen uses Google Maps and live foreground GPS tracking. Before running it, enable billing and the **Maps SDK for Android** and **Maps SDK for iOS** in a Google Cloud project, then create separate API keys restricted to this app's Android package/signing certificate and iOS bundle identifier. The Google Maps iOS SDK path requires iOS 14 or later. Do not commit keys.
+
+* **Android:** Set `GOOGLE_MAPS_API_KEY` in the shell before `flutter run` or `flutter build`.
+* **iOS:** Copy `ios/Flutter/Secrets.xcconfig.example` to `ios/Flutter/Secrets.xcconfig` and replace the placeholder with a restricted iOS Maps key.
+* **Web:** Enable the Maps JavaScript API and add its restricted key to the Maps JavaScript `<script>` tag in `web/index.html` before `flutter_bootstrap.js`.
+
+After configuring the native/web key, launch with `--dart-define=GOOGLE_MAPS_CONFIGURED=true` (for example, `flutter run --dart-define=GOOGLE_MAPS_CONFIGURED=true`). The GPS screen stays in setup mode until this flag is set so a missing key is visible instead of looking like a broken map.
+
+Location permission is requested only when the user centers on their position or starts live tracking. Walking boundary capture accepts GPS updates with reported accuracy of 15 m or better; map taps remain available for manual digitizing. Device GPS and Google map tiles require an internet connection for live maps.
+
 3. **Run Code Analysis & Test Suite:**
    ```bash
    flutter analyze
